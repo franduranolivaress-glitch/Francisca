@@ -1,21 +1,63 @@
 import { SessionData, QuestionItem } from '../types';
 import { QUESTIONS } from '../constants';
 
-// ---------------------------------------------------------------------------
-// CONFIGURACIÓN OBLIGATORIA
-// ---------------------------------------------------------------------------
-// 1. Crea un Google Sheet > Extensiones > Apps Script.
-// 2. Implementa como "Aplicación web" > Acceso: "Cualquier usuario".
-// 3. Pega la URL generada aquí abajo:
+// ===========================================================================
+// ⚠️ INSTRUCCIONES DE CONEXIÓN CON GOOGLE SHEETS
+// ===========================================================================
+//
+// TU HOJA DE CÁLCULO OBJETIVO: 
+// https://docs.google.com/spreadsheets/d/1PoCzIDedi6s_J2QTOg5aNM4o65FIGvzNwiFTKti43t0/edit?usp=sharing
+//
+// PASO 1: Ve a tu hoja > Extensiones > Apps Script.
+// PASO 2: Pega el siguiente código (borra lo que haya):
+//
+/*
+  function doPost(e) {
+    var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+    
+    // Crear encabezados si la hoja está vacía
+    if (sheet.getLastRow() === 0) {
+      sheet.appendRow([
+        "ID", "Fecha", "Condición", "Horas Sueño", "Estrés", 
+        "Tiempo Consumo", "RT (ms)", "Precisión %", "Omisiones", "Comisiones",
+        "Datos JSON"
+      ]);
+    }
+
+    var data = JSON.parse(e.postData.contents);
+    
+    // Fila de datos
+    var row = [
+      data.participantId,
+      data.timestamp,
+      data.condition,
+      data.hoursOfSleep,
+      data.stressLevel,
+      data.timeOfConsumption || "N/A",
+      data.task_rt,
+      data.task_accuracy,
+      data.task_omissions,
+      data.task_commissions,
+      JSON.stringify(data)
+    ];
+
+    sheet.appendRow(row);
+    return ContentService.createTextOutput(JSON.stringify({"result":"success"})).setMimeType(ContentService.MimeType.JSON);
+  }
+*/
+//
+// PASO 3: Implementar > Nueva implementación > Tipo: Aplicación Web > Acceso: CUALQUIER USUARIO.
+// PASO 4: Copia la URL generada (termina en /exec) y pégala abajo.
+// ===========================================================================
+
 const GOOGLE_SCRIPT_URL = ""; 
-// Ejemplo: "https://script.google.com/macros/s/AKfycbx.../exec"
-// ---------------------------------------------------------------------------
+// 👆 PEGA AQUÍ TU URL (Ej: "https://script.google.com/macros/s/AKfy.../exec")
+
 
 /**
  * Prepares data for Google Sheets.
  */
 export const exportToGoogleSheetsFormat = (data: SessionData) => {
-  // Flatten the object for a row-based format
   const flattened: Record<string, string | number> = {
     participantId: data.participantId,
     timestamp: data.timestamp,
@@ -29,7 +71,6 @@ export const exportToGoogleSheetsFormat = (data: SessionData) => {
     task_commissions: data.taskResult ? data.taskResult.commissionErrors : 'N/A',
   };
 
-  // Add all question responses
   QUESTIONS.forEach(q => {
     flattened[q.id] = data.responses[q.id] ?? '';
   });
@@ -40,6 +81,12 @@ export const exportToGoogleSheetsFormat = (data: SessionData) => {
 export const saveSessionData = async (data: SessionData): Promise<boolean> => {
   const payload = exportToGoogleSheetsFormat(data);
   
+  // Validation: Check if user pasted the spreadsheet URL instead of the Script URL
+  if (GOOGLE_SCRIPT_URL.includes("docs.google.com/spreadsheets")) {
+    alert("❌ Error de Configuración:\n\nHas pegado el enlace de la Hoja de Cálculo en lugar del enlace del Script.\n\nPor favor revisa las instrucciones en 'services/dataService.ts' para generar el enlace '/exec' correcto.");
+    return false;
+  }
+
   // 1. If no URL is configured, fallback to simulation (console log)
   if (!GOOGLE_SCRIPT_URL) {
     console.warn("⚠️ GOOGLE_SCRIPT_URL is empty. Data will NOT be saved to cloud.");
@@ -47,18 +94,18 @@ export const saveSessionData = async (data: SessionData): Promise<boolean> => {
     console.log("SIMULATING UPLOAD (DEV MODE)");
     console.log("PAYLOAD:", JSON.stringify(payload, null, 2));
     console.log("------------------------------------------------");
+    
+    // Simulate network delay
     return new Promise((resolve) => setTimeout(() => resolve(true), 1500));
   }
 
   // 2. Real Upload
   try {
-    // We use 'no-cors' mode often for GAS if not handling OPTIONS, 
-    // but sending as text/plain ensures no preflight trigger in simple cases.
     const response = await fetch(GOOGLE_SCRIPT_URL, {
       method: "POST",
-      mode: "no-cors", // Important for Google Apps Script Web App simple endpoints
+      mode: "no-cors", 
       headers: {
-        "Content-Type": "text/plain", // Avoids CORS preflight OPTIONS request
+        "Content-Type": "text/plain",
       },
       body: JSON.stringify(payload),
     });
@@ -81,12 +128,12 @@ export const calculateRawScore = (responses: Record<string, number>) => {
   let maxScore = 0;
 
   QUESTIONS.forEach(q => {
-    if (q.type === 'BINARY') return; // Skip binary for sum score
+    if (q.type === 'BINARY') return; 
     
     const val = responses[q.id];
     if (val) {
       if (q.isReverse) {
-        totalScore += (6 - val); // 1 becomes 5, 5 becomes 1
+        totalScore += (6 - val);
       } else {
         totalScore += val;
       }
